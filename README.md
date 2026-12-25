@@ -109,3 +109,35 @@ MIT — free use karo, badlo, apne kaam mein lagao. Detail `LICENSE` mein.
 Bug mile ya naya feature chahiye to issue kholo. Hindi creators ke asli
 use-case sabse zyada kaam ke hain — apni script ki misaal ke saath batao
 kahan caption galat tuta.
+
+## Speaker naam + English translation caption
+
+Script mein bolne wale ka naam aur English translation ek hi line mein do,
+caption mein Hindi upar aur English neeche aayega — Hindi aur bahar ke
+dono darshak samjhenge:
+
+```text
+Ladhaad: रुको! Bank teen din band rahega. || Wait! The bank will stay closed for three days.
+Kalu: Lekin UPI chalu rahega. || But UPI will keep working.
+```
+
+```bash
+hindi-captions examples/bilingual-script.txt -o captions.srt
+```
+
+Screenshot jaisa output (video par caption aisa dikhega):
+
+```text
+┌─────────────────────────┐
+│                         │
+│      (video scene)      │
+│                         │
+│  Ladhaad: रुको! Bank    │
+│  teen din band rahega.  │
+│  Wait! The bank will    │
+│  stay closed...         │
+└─────────────────────────┘
+```
+
+Timing mein punctuation par chhota natural pause aur lambe shabdon ke liye
+reading time apne aap judta hai. Badlav ki list `CHANGELOG.md` mein hai.

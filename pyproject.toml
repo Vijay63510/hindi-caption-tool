@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "hindi-caption-tool"
-version = "0.1.0"
+version = "0.2.0"
 description = "Free offline SRT/VTT/JSON captions for Hindi and Roman Hindi short-video scripts"
 readme = "README.md"
 requires-python = ">=3.10"
