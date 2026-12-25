@@ -20,9 +20,45 @@ class Caption:
     start: float  # seconds
     end: float    # seconds
     text: str
+    speaker: str | None = None
+    translation: str | None = None
+
+    @property
+    def display_text(self) -> str:
+        lines = []
+        if self.speaker:
+            lines.append(f"{self.speaker}: {self.text}")
+        else:
+            lines.append(self.text)
+        if self.translation:
+            lines.append(self.translation)
+        return "\n".join(lines)
 
     def to_dict(self) -> dict:
         return asdict(self)
+
+
+_SPEAKER_RE = re.compile(r"^([A-Za-z\u0900-\u097F][\w \u0900-\u097F]{0,24}):\s+(.+)$")
+
+
+def parse_script_lines(text: str) -> list[tuple[str | None, str, str | None]]:
+    """Parse script lines: optional 'Speaker: Hindi || English translation'."""
+    out = []
+    for raw in text.splitlines():
+        line = clean_text(raw)
+        if not line:
+            continue
+        translation = None
+        if "||" in line:
+            line, translation = [x.strip() for x in line.split("||", 1)]
+        speaker = None
+        m = _SPEAKER_RE.match(line)
+        # Avoid treating times/URLs as speakers: name must contain a letter
+        # and the rest must not start with //
+        if m and not m.group(2).startswith("//"):
+            speaker, line = m.group(1).strip(), m.group(2).strip()
+        out.append((speaker, line, translation or None))
+    return out
 
 
 def clean_text(text: str) -> str:
@@ -76,6 +112,13 @@ def estimate_duration(text: str, words_per_minute: float = 130.0,
         raise ValueError("words_per_minute must be positive")
     words = max(1, len(text.split()))
     seconds = words / words_per_minute * 60.0
+    # Reading time: long words / Devanagari need a little more screen time.
+    seconds = max(seconds, len(text) / 17.0)
+    # Natural pause after sentence-ending punctuation.
+    if text.rstrip().endswith(("।", ".", "!", "?")):
+        seconds += 0.25
+    elif text.rstrip().endswith((",", ";", ":")):
+        seconds += 0.12
     return round(min(max(seconds, min_seconds), max_seconds), 3)
 
 
@@ -85,11 +128,29 @@ def build_captions(text: str, max_chars: int = 32, max_words: int = 7,
     """Turn a plain script into timed captions, back to back."""
     captions: list[Caption] = []
     clock = float(start_at)
-    for sentence in split_sentences(text):
-        for chunk in wrap_sentence(sentence, max_chars=max_chars, max_words=max_words):
+    lines = parse_script_lines(text)
+    if not lines:
+        lines = [(None, text, None)]
+    for speaker, line, translation in lines:
+        chunks: list[str] = []
+        for sentence in split_sentences(line):
+            chunks.extend(wrap_sentence(sentence, max_chars=max_chars, max_words=max_words))
+        trans_chunks: list[str] = []
+        if translation:
+            for sentence in split_sentences(translation):
+                trans_chunks.extend(wrap_sentence(sentence, max_chars=max_chars + 8, max_words=max_words + 2))
+        for i, chunk in enumerate(chunks):
             duration = estimate_duration(chunk, words_per_minute=words_per_minute)
+            tr = None
+            if trans_chunks:
+                # Spread translation chunks across Hindi chunks.
+                if i < len(trans_chunks):
+                    tr = trans_chunks[i]
+                    if i == len(chunks) - 1 and len(trans_chunks) > len(chunks):
+                        tr = " ".join(trans_chunks[i:])
             captions.append(Caption(len(captions) + 1, round(clock, 3),
-                                    round(clock + duration, 3), chunk))
+                                    round(clock + duration, 3), chunk,
+                                    speaker=speaker, translation=tr))
             clock += duration + gap
     return captions
 
@@ -121,7 +182,9 @@ def captions_from_segments(segments: list[dict], max_chars: int = 32,
             share = (end - start) * (len(chunk.split()) / total_words)
             chunk_end = end if i == len(chunks) - 1 else round(clock + share, 3)
             captions.append(Caption(len(captions) + 1, round(clock, 3),
-                                    round(chunk_end, 3), chunk))
+                                    round(chunk_end, 3), chunk,
+                                    speaker=seg.get("speaker") or None,
+                                    translation=(seg.get("translation") if i == 0 else None)))
             clock = chunk_end
     return captions
 
@@ -138,7 +201,7 @@ def _timestamp(seconds: float, separator: str) -> str:
 
 def to_srt(captions: list[Caption]) -> str:
     blocks = [
-        f"{c.index}\n{_timestamp(c.start, ',')} --> {_timestamp(c.end, ',')}\n{c.text}"
+        f"{c.index}\n{_timestamp(c.start, ',')} --> {_timestamp(c.end, ',')}\n{c.display_text}"
         for c in captions
     ]
     return "\n\n".join(blocks) + ("\n" if blocks else "")
@@ -146,7 +209,7 @@ def to_srt(captions: list[Caption]) -> str:
 
 def to_vtt(captions: list[Caption]) -> str:
     blocks = [
-        f"{_timestamp(c.start, '.')} --> {_timestamp(c.end, '.')}\n{c.text}"
+        f"{_timestamp(c.start, '.')} --> {_timestamp(c.end, '.')}\n{c.display_text}"
         for c in captions
     ]
     return "WEBVTT\n\n" + "\n\n".join(blocks) + ("\n" if blocks else "")
