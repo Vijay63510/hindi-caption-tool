@@ -92,3 +92,20 @@ class TestSegments(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestSpeakerAndTranslation(unittest.TestCase):
+    def test_speaker_and_english_translation(self):
+        caps = build_captions("Ladhaad: रुको! Bank band hai. || Wait! The bank is closed.")
+        self.assertTrue(all(c.speaker == "Ladhaad" for c in caps))
+        srt = to_srt(caps)
+        self.assertIn("Ladhaad:", srt)
+        self.assertIn("Wait!", srt)
+
+    def test_no_translation_lost(self):
+        caps = build_captions("Kalu: Suno bhai. || Listen brother this is very important news today.")
+        joined = " ".join(c.translation or "" for c in caps)
+        self.assertIn("important", joined)
+
+    def test_punctuation_pause(self):
+        self.assertGreater(estimate_duration("suno bhai ye bahut zaroori baat hai!"), estimate_duration("suno bhai ye bahut zaroori baat hai"))
